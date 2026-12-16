@@ -7,15 +7,19 @@ import { fetchBrands, fetchCategories, fetchProducts, PRODUCT_LINES } from "@/li
 import { useSettings, waLink, usePageMeta, brandMonogram } from "@/lib/site";
 import { Reveal, MaskedLine } from "@/components/site/Reveal";
 
+const PAGE_SIZE = 16;
+
 export default function Produtos() {
   const settings = useSettings();
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
   const [brands, setBrands] = useState([]);
   const [categories, setCategories] = useState([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [catalogFiles, setCatalogFiles] = useState([]);
+  const [shown, setShown] = useState(PAGE_SIZE);
 
   const activeBrand = searchParams.get("marca") || "";
   const activeCategory = searchParams.get("categoria") || "";
@@ -25,6 +29,7 @@ export default function Produtos() {
 
   useEffect(() => {
     fetchBrands().then(setBrands);
+    fetchProducts({}).then(setAllProducts).catch(() => {});
     fetchCategories().then(setCategories);
     api.get("/catalog-files").then(({ data }) => Array.isArray(data) && setCatalogFiles(data)).catch(() => {});
   }, []);
@@ -51,8 +56,13 @@ export default function Produtos() {
   };
 
   const hasFilters = query || activeBrand || activeCategory || activeLine;
-  const hasLines = products.some((p) => p.line);
-  const visible = activeLine ? products.filter((p) => p.line === activeLine) : products;
+  const brandIds = [...new Set(allProducts.map((p) => p.brand_id).filter(Boolean))];
+  const brandChips = brands.filter((b) => brandIds.includes(b.id));
+  const lineChips = activeBrand ? PRODUCT_LINES.filter((l) => products.some((p) => p.brand_id === activeBrand && p.line === l)) : [];
+  const filtered = activeLine ? products.filter((p) => p.line === activeLine) : products;
+  const visible = filtered.slice(0, shown);
+
+  useEffect(() => { setShown(PAGE_SIZE); }, [query, activeBrand, activeCategory, activeLine]);
 
   return (
     <div data-testid="products-page" className="pt-[72px]">
@@ -111,19 +121,34 @@ export default function Produtos() {
             </div>
           </div>
 
-          {hasLines && (
-            <div className="flex flex-wrap gap-2 -mt-6 mb-12" data-testid="products-lines">
-              {["", ...PRODUCT_LINES].map((l) => (
+          {brandChips.length > 1 && (
+            <div className="flex flex-wrap gap-2 -mt-6 mb-6" data-testid="products-brands">
+              {[{ id: "", name: "Todas as marcas" }, ...brandChips].map((b) => (
+                <button key={b.id || "todas"} type="button" onClick={() => { const n = new URLSearchParams(searchParams); n.delete("linha"); if (b.id) n.set("marca", b.id); else n.delete("marca"); setSearchParams(n, { replace: true }); }}
+                  data-testid={`products-brand-${b.id || "todas"}`}
+                  aria-pressed={activeBrand === b.id}
+                  className={`text-xs font-semibold uppercase tracking-[0.14em] px-4 py-2.5 border transition-colors duration-300 ${
+                    activeBrand === b.id ? "bg-ink text-gold border-ink" : "bg-white text-ink border-[#E2E8F0] hover:border-gold hover:text-gold-dark"}`}>
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {lineChips.length > 1 && (
+            <div className="flex flex-wrap gap-2 mb-6" data-testid="products-lines">
+              {["", ...lineChips].map((l) => (
                 <button key={l || "todas"} type="button" onClick={() => setParam("linha", l)}
                   data-testid={`products-line-${l || "todas"}`}
                   aria-pressed={activeLine === l}
-                  className={`text-xs font-semibold uppercase tracking-[0.14em] px-4 py-2.5 border transition-colors duration-300 ${
-                    activeLine === l ? "bg-ink text-gold border-ink" : "bg-white text-ink border-[#E2E8F0] hover:border-gold hover:text-gold-dark"}`}>
+                  className={`text-[11px] font-semibold uppercase tracking-[0.12em] px-3.5 py-2 border transition-colors duration-300 ${
+                    activeLine === l ? "bg-gold text-ink border-gold" : "bg-white text-slate2 border-[#E2E8F0] hover:border-gold hover:text-gold-dark"}`}>
                   {l || "Todas as linhas"}
                 </button>
               ))}
             </div>
           )}
+          <div className="mb-6" />
 
           {catalogFiles.length > 0 && (
             <div className="mb-16" data-testid="catalog-files-section">
@@ -211,8 +236,8 @@ export default function Produtos() {
                       <p className="text-[10px] uppercase tracking-[0.18em] text-gold-dark font-semibold">{[brandName(p.brand_id), p.line].filter(Boolean).join(" · ") || "—"}</p>
                       <h2 className="font-display font-bold text-base lg:text-lg tracking-tight text-ink mt-1.5 leading-snug">{p.name}</h2>
                       {p.description && <p className="text-xs text-slate2 leading-relaxed mt-2 line-clamp-2">{p.description}</p>}
-                      <p className="text-[11px] text-slate2/80 italic mt-3">Consulte condições comerciais</p>
-                      <div className="flex flex-col gap-2 mt-4 pt-4 border-t border-[#E2E8F0]">
+                      <p className="text-[11px] text-slate2/80 italic mt-3 mb-4">Consulte condições comerciais</p>
+                      <div className="flex flex-col gap-2 mt-auto pt-4 border-t border-[#E2E8F0]">
                         <a href={waLink(settings, `Olá! Tenho interesse no produto "${p.name}"${brandName(p.brand_id) ? ` da marca ${brandName(p.brand_id)}` : ""}. Podem me passar as condições?`)}
                           target="_blank" rel="noopener noreferrer" data-testid={`product-interest-${i}`}
                           className="inline-flex items-center justify-center gap-1.5 bg-ink text-white text-xs font-semibold px-4 py-3 hover:bg-gold hover:text-ink transition-colors duration-300">
@@ -227,6 +252,15 @@ export default function Produtos() {
                   </article>
                 </Reveal>
               ))}
+            </div>
+          )}
+
+          {filtered.length > shown && (
+            <div className="mt-10 text-center">
+              <button type="button" onClick={() => setShown((n) => n + PAGE_SIZE)} data-testid="products-load-more"
+                className="inline-flex items-center gap-2 border border-ink/25 text-ink text-sm font-semibold px-8 py-3.5 hover:border-gold hover:text-gold-dark transition-colors duration-300">
+                Ver mais produtos ({filtered.length - shown} restantes)
+              </button>
             </div>
           )}
 
