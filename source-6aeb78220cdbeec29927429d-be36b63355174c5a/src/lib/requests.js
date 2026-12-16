@@ -43,25 +43,46 @@ export function buildEmailPayload(data) {
   return payload;
 }
 
-export async function submitRequest(data) {
-  let res;
-  try {
-    res = await fetch(REQUEST_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(buildEmailPayload(data)),
-    });
-  } catch {
-    throw new Error("Não foi possível enviar agora. Verifique sua conexão ou chame no WhatsApp.");
-  }
+// Aviso para a equipe no WhatsApp, via webhook do n8n.
+export const LEAD_WEBHOOK = "https://evolution-n8n.jjbvuh.easypanel.host/webhook/site_2k_lead";
 
+async function sendToEmail(payload) {
+  const res = await fetch(REQUEST_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
   let body = null;
   try { body = await res.json(); } catch { /* resposta sem JSON */ }
-
   const ok = res.ok && body && (body.success === true || body.success === "true");
   if (!ok) {
     console.warn("[FormSubmit] resposta:", res.status, body);
-    throw new Error("Não foi possível enviar sua solicitação. Tente novamente ou chame no WhatsApp.");
+    throw new Error("FormSubmit recusou o envio");
   }
   return body;
+}
+
+async function sendToTeamWhatsApp(payload) {
+  const res = await fetch(LEAD_WEBHOOK, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  });
+  if (!res.ok) {
+    console.warn("[n8n] resposta:", res.status);
+    throw new Error("n8n recusou o envio");
+  }
+  return true;
+}
+
+// Envia pelos dois caminhos (e-mail e WhatsApp da equipe).
+// A solicitação só falha se os dois falharem.
+export async function submitRequest(data) {
+  const payload = buildEmailPayload(data);
+  const results = await Promise.allSettled([sendToEmail(payload), sendToTeamWhatsApp(payload)]);
+  if (results.every((r) => r.status === "rejected")) {
+    throw new Error("Não foi possível enviar sua solicitação. Tente novamente ou chame no WhatsApp.");
+  }
+  return { email: results[0].status === "fulfilled", whatsapp: results[1].status === "fulfilled" };
 }
