@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowUpRight, MessageCircle, PackageSearch, Search, PackageOpen } from "lucide-react";
 import { api } from "@/lib/api";
-import { fetchBrands, fetchCategories } from "@/lib/catalog";
+import { fetchBrands, fetchCategories, fetchProducts, PRODUCT_LINES } from "@/lib/catalog";
 import { useSettings, waLink, usePageMeta, brandMonogram } from "@/lib/site";
 import { Reveal, MaskedLine } from "@/components/site/Reveal";
 
@@ -19,6 +19,7 @@ export default function Produtos() {
 
   const activeBrand = searchParams.get("marca") || "";
   const activeCategory = searchParams.get("categoria") || "";
+  const activeLine = searchParams.get("linha") || "";
 
   usePageMeta("Produtos", "Catálogo de produtos para lojistas e atacadistas: busque por produto, filtre por marca e categoria e consulte condições comerciais com a 2K Representações.");
 
@@ -30,14 +31,10 @@ export default function Produtos() {
 
   useEffect(() => {
     setLoading(true);
-    const params = {};
-    if (query) params.q = query;
-    if (activeBrand) params.brand_id = activeBrand;
-    if (activeCategory) params.category_id = activeCategory;
     const t = setTimeout(() => {
-      api.get("/products", { params })
-        .then(({ data }) => setProducts(data))
-        .catch(() => {})
+      fetchProducts({ q: query, brand_id: activeBrand, category_id: activeCategory })
+        .then(setProducts)
+        .catch(() => setProducts([]))
         .finally(() => setLoading(false));
     }, 250);
     return () => clearTimeout(t);
@@ -53,7 +50,9 @@ export default function Produtos() {
     setSearchParams(next, { replace: true });
   };
 
-  const hasFilters = query || activeBrand || activeCategory;
+  const hasFilters = query || activeBrand || activeCategory || activeLine;
+  const hasLines = products.some((p) => p.line);
+  const visible = activeLine ? products.filter((p) => p.line === activeLine) : products;
 
   return (
     <div data-testid="products-page" className="pt-[72px]">
@@ -69,7 +68,7 @@ export default function Produtos() {
           </h1>
           <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.6 }}
             className="mt-6 text-base md:text-lg text-slate2 max-w-2xl leading-relaxed">
-            Busque por nome, filtre por marca ou categoria e fale direto com nosso comercial. Preços, estoque e condições: consulte condições comerciais.
+            Veja alguns dos produtos disponíveis, filtre por linha e solicite o catálogo completo. Preços, estoque e condições: consulte condições comerciais.
           </motion.p>
         </div>
       </section>
@@ -112,6 +111,20 @@ export default function Produtos() {
             </div>
           </div>
 
+          {hasLines && (
+            <div className="flex flex-wrap gap-2 -mt-6 mb-12" data-testid="products-lines">
+              {["", ...PRODUCT_LINES].map((l) => (
+                <button key={l || "todas"} type="button" onClick={() => setParam("linha", l)}
+                  data-testid={`products-line-${l || "todas"}`}
+                  aria-pressed={activeLine === l}
+                  className={`text-xs font-semibold uppercase tracking-[0.14em] px-4 py-2.5 border transition-colors duration-300 ${
+                    activeLine === l ? "bg-ink text-gold border-ink" : "bg-white text-ink border-[#E2E8F0] hover:border-gold hover:text-gold-dark"}`}>
+                  {l || "Todas as linhas"}
+                </button>
+              ))}
+            </div>
+          )}
+
           {catalogFiles.length > 0 && (
             <div className="mb-16" data-testid="catalog-files-section">
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-gold-dark mb-3 flex items-center gap-3">
@@ -152,7 +165,7 @@ export default function Produtos() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E2E8F0] border border-[#E2E8F0]">
               {Array.from({ length: 8 }).map((_, i) => <div key={i} className="bg-white min-h-[320px] animate-pulse" />)}
             </div>
-          ) : products.length === 0 ? (
+          ) : visible.length === 0 ? (
             <div className="border border-[#E2E8F0] bg-white p-16 lg:p-24 text-center" data-testid="products-empty">
               <PackageOpen size={36} className="mx-auto text-gold-dark mb-5" strokeWidth={1.5} />
               <h2 className="font-display font-bold text-2xl text-ink tracking-tight">
@@ -177,13 +190,13 @@ export default function Produtos() {
             </div>
           ) : (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E2E8F0] border border-[#E2E8F0]" data-testid="products-grid">
-              {products.map((p, i) => (
+              {visible.map((p, i) => (
                 <Reveal key={p.id} delay={(i % 4) * 0.05} className="bg-white">
                   <article className="group flex flex-col h-full" data-testid={`product-card-${i}`}>
-                    <div className="relative overflow-hidden bg-[#F4F4F5] aspect-[4/5]">
+                    <div className="relative overflow-hidden bg-white aspect-[4/3]">
                       {p.image_url ? (
                         <img src={p.image_url} alt={`${p.name} — ${brandName(p.brand_id)}`} loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out" />
+                          className="w-full h-full object-contain p-5 group-hover:scale-105 transition-transform duration-700 ease-out" />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center gap-3">
                           <PackageSearch size={30} strokeWidth={1.25} className="text-ink/20" />
@@ -195,7 +208,7 @@ export default function Produtos() {
                       )}
                     </div>
                     <div className="p-5 lg:p-6 flex flex-col flex-1">
-                      <p className="text-[10px] uppercase tracking-[0.18em] text-gold-dark font-semibold">{brandName(p.brand_id) || "—"}</p>
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-gold-dark font-semibold">{[brandName(p.brand_id), p.line].filter(Boolean).join(" · ") || "—"}</p>
                       <h2 className="font-display font-bold text-base lg:text-lg tracking-tight text-ink mt-1.5 leading-snug">{p.name}</h2>
                       {p.description && <p className="text-xs text-slate2 leading-relaxed mt-2 line-clamp-2">{p.description}</p>}
                       <p className="text-[11px] text-slate2/80 italic mt-3">Consulte condições comerciais</p>
@@ -205,11 +218,10 @@ export default function Produtos() {
                           className="inline-flex items-center justify-center gap-1.5 bg-ink text-white text-xs font-semibold px-4 py-3 hover:bg-gold hover:text-ink transition-colors duration-300">
                           Tenho interesse <ArrowUpRight size={13} />
                         </a>
-                        <a href={waLink(settings, `Olá! Gostaria de consultar a disponibilidade do produto "${p.name}".`)}
-                          target="_blank" rel="noopener noreferrer" data-testid={`product-availability-${i}`}
+                        <Link to="/solicitar-catalogo" data-testid={`product-catalog-${i}`}
                           className="inline-flex items-center justify-center gap-1.5 border border-ink/15 text-ink text-xs font-semibold px-4 py-3 hover:border-gold hover:text-gold-dark transition-colors duration-300">
-                          <MessageCircle size={13} /> Consultar disponibilidade
-                        </a>
+                          Solicitar catálogo completo
+                        </Link>
                       </div>
                     </div>
                   </article>
@@ -217,6 +229,29 @@ export default function Produtos() {
               ))}
             </div>
           )}
+
+          <div className="mt-16 bg-ink text-white p-10 lg:p-14 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8" data-testid="products-catalog-cta">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-gold mb-3">Esta é só uma amostra</p>
+              <h2 className="font-display font-extrabold tracking-tighter text-3xl md:text-4xl leading-tight">
+                Veja o catálogo completo com todas as linhas, cores e medidas.
+              </h2>
+              <p className="text-sm text-white/65 mt-4 leading-relaxed">
+                Mostramos aqui alguns dos produtos disponíveis. Solicite o catálogo e receba também as condições comerciais para sua loja.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+              <Link to="/solicitar-catalogo" data-testid="products-cta-catalog"
+                className="inline-flex items-center justify-center gap-2 bg-gold text-ink text-sm font-semibold px-7 py-4 hover:bg-white transition-colors duration-300">
+                Solicitar catálogo completo <ArrowUpRight size={15} />
+              </Link>
+              <a href={waLink(settings, "Olá! Vi os produtos no site e gostaria de receber o catálogo completo.")} target="_blank" rel="noopener noreferrer"
+                data-testid="products-cta-whatsapp"
+                className="inline-flex items-center justify-center gap-2 border border-white/30 text-white text-sm font-semibold px-7 py-4 hover:border-gold hover:text-gold transition-colors duration-300">
+                <MessageCircle size={15} /> Pedir pelo WhatsApp
+              </a>
+            </div>
+          </div>
         </div>
       </section>
     </div>
