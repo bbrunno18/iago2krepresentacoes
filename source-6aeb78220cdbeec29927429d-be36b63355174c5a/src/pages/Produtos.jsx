@@ -135,7 +135,7 @@ export default function Produtos() {
             </div>
           )}
 
-          {lineChips.length > 1 && (
+          {lineChips.length > 0 && (
             <div className="flex flex-wrap gap-2 mb-6" data-testid="products-lines">
               {["", ...lineChips].map((l) => (
                 <button key={l || "todas"} type="button" onClick={() => setParam("linha", l)}
@@ -218,10 +218,10 @@ export default function Produtos() {
               {visible.map((p, i) => (
                 <Reveal key={p.id} delay={(i % 4) * 0.05} className="bg-white">
                   <article className="group flex flex-col h-full" data-testid={`product-card-${i}`}>
-                    <div className="relative overflow-hidden bg-white aspect-[4/3]">
+                    <div className={`relative overflow-hidden bg-white ${p.poster ? "aspect-[4/5]" : "aspect-[4/3]"}`}>
                       {p.image_url ? (
                         <img src={p.image_url} alt={`${p.name} — ${brandName(p.brand_id)}`} loading="lazy"
-                          className="w-full h-full object-contain p-5 group-hover:scale-105 transition-transform duration-700 ease-out" />
+                          className={`w-full h-full ${p.poster ? "object-cover" : "object-contain p-5"} group-hover:scale-105 transition-transform duration-700 ease-out`} />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center gap-3">
                           <PackageSearch size={30} strokeWidth={1.25} className="text-ink/20" />
